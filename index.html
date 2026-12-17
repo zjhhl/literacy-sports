@@ -444,16 +444,16 @@ body{
         <div class="panel-label" style="margin-top:14px"><b>2</b>选择参赛人数</div>
         <div class="player-select" id="playerSelect">
           <button type="button" class="player-card" data-count="1">
-            <span class="avatars"><img src="generated-images/角色/游戏用/小红-跑步.webp?v=4" alt=""></span>1 人
+            <span class="avatars"><img src="generated-images/角色/游戏用/小红-跑步.webp?v=7" alt=""></span>1 人
           </button>
           <button type="button" class="player-card" data-count="2">
-            <span class="avatars"><img src="generated-images/角色/游戏用/小红-跑步.webp?v=4" alt=""><img src="generated-images/角色/游戏用/小蓝-跑步.webp?v=4" alt=""></span>2 人
+            <span class="avatars"><img src="generated-images/角色/游戏用/小红-跑步.webp?v=7" alt=""><img src="generated-images/角色/游戏用/小蓝-跑步.webp?v=7" alt=""></span>2 人
           </button>
           <button type="button" class="player-card" data-count="3">
-            <span class="avatars"><img src="generated-images/角色/游戏用/小红-跑步.webp?v=4" alt=""><img src="generated-images/角色/游戏用/小蓝-跑步.webp?v=4" alt=""><img src="generated-images/角色/游戏用/小黄-跑步.webp?v=4" alt=""></span>3 人
+            <span class="avatars"><img src="generated-images/角色/游戏用/小红-跑步.webp?v=7" alt=""><img src="generated-images/角色/游戏用/小蓝-跑步.webp?v=7" alt=""><img src="generated-images/角色/游戏用/小黄-跑步.webp?v=7" alt=""></span>3 人
           </button>
           <button type="button" class="player-card selected" data-count="4">
-            <span class="avatars"><img src="generated-images/角色/游戏用/小红-跑步.webp?v=4" alt=""><img src="generated-images/角色/游戏用/小蓝-跑步.webp?v=4" alt=""><img src="generated-images/角色/游戏用/小黄-跑步.webp?v=4" alt=""><img src="generated-images/角色/游戏用/小绿-跑步.webp?v=4" alt=""></span>4 人
+            <span class="avatars"><img src="generated-images/角色/游戏用/小红-跑步.webp?v=7" alt=""><img src="generated-images/角色/游戏用/小蓝-跑步.webp?v=7" alt=""><img src="generated-images/角色/游戏用/小黄-跑步.webp?v=7" alt=""><img src="generated-images/角色/游戏用/小绿-跑步.webp?v=7" alt=""></span>4 人
           </button>
         </div>
 
@@ -1799,6 +1799,9 @@ function refreshCard(i){
 function startGame(){
   const token=++state.token;
   Music.stop();
+  /* 进入比赛：立即补齐当前模式角色帧并开始分批加载题图（有 2.5 秒倒计时缓冲） */
+  preloadFrames(state.mode);
+  preloadQuestions();
   state.phase='countdown';
   state.positions=activeRacers().map(()=>8);
   state.counts=activeRacers().map(()=>0);
@@ -2054,6 +2057,7 @@ document.querySelectorAll('.mode-card').forEach(card=>{
     card.classList.add('selected');
     state.mode=card.dataset.mode;
     setHero(state.mode);
+    runIdle(()=>preloadFrames(state.mode));  // 切模式时按需补该模式角色帧
     Sfx.tick();
   });
 });
@@ -2108,16 +2112,26 @@ window.addEventListener('resize',()=>{
   },140);
 });
 
-/* ========== 预加载：场景/角色立即加载，题图空闲时分批预加载 ========== */
+/* ========== 按需预加载：首屏只加载可见素材，角色帧按模式、题图按进度延后 ==========
+   原来一进首页就把 36 张角色帧 + 6 张场景（约 1.9MB）全部下载，
+   而首屏真正需要的只有 3 张场景卡片图 + 4 张头像 + 图标（约 260KB，HTML 已自行加载）。
+   现在把角色帧/题图推迟到空闲与进入比赛时，首屏体积降到原来的 1/8。 */
 const PRELOAD=[];
-function preloadAssets(){
-  const urls=[];
-  Object.keys(SCENES).forEach(k=>urls.push(SCENES[k]));
-  Object.keys(STAGE_BG).forEach(k=>urls.push(STAGE_BG[k]));
-  RACERS.forEach(r=>{ Object.keys(SPORT_CN).forEach(m=>{ urls.push(racerImgSrc(r,m)); urls.push(racerImgSrc(r,m,1)); urls.push(racerImgSrc(r,m,2)); }); });
-  urls.forEach(u=>{ const im=new Image(); im.src=u; PRELOAD.push(im); });
+const framesLoaded={};   // 各模式角色帧是否已预载
+let questionsLoading=false;
+const runIdle=fn=>{ if(window.requestIdleCallback) window.requestIdleCallback(fn,{timeout:1200}); else setTimeout(fn,260); };
+
+function preloadFrames(mode){
+  if(framesLoaded[mode]) return;
+  framesLoaded[mode]=true;
+  RACERS.forEach(r=>{
+    for(let f=0;f<3;f++){ const im=new Image(); im.src=racerImgSrc(r,mode,f); PRELOAD.push(im); }
+  });
+}
+function preloadQuestions(){
+  if(questionsLoading) return;
+  questionsLoading=true;
   const qUrls=BANK.map(q=>qImgSrc(q));
-  const runIdle=fn=>{ if(window.requestIdleCallback) window.requestIdleCallback(fn,{timeout:800}); else setTimeout(fn,220); };
   let qi=0;
   const step=()=>{
     const end=Math.min(qUrls.length,qi+8);
@@ -2126,7 +2140,11 @@ function preloadAssets(){
   };
   runIdle(step);
 }
+/* 首屏空闲后才预热默认模式的角色帧；用户切模式时再补该模式 */
 preloadAssets();
+function preloadAssets(){
+  runIdle(()=>preloadFrames(state.mode||'run'));
+}
 
 /* 切到后台时暂停音乐，回来再继续 */
 document.addEventListener('visibilitychange',()=>{
