@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>识字运动会 · 快乐认字大赛</title>
 <style>
 :root{
@@ -13,15 +13,18 @@
   --card-sh:rgba(120,150,180,.35);--shadow:rgba(30,80,120,.14);
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;background:linear-gradient(180deg,#63c0f5 0%,#9edcfb 36%,#e3f5ff 62%,#c9eebf 100%)}
 body{
   font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
   color:var(--ink);
+  background:transparent;
+  min-height:100vh;overflow-x:hidden;
+}
+/* 天空光斑交给 fixed 伪元素：替代 background-attachment:fixed，移动端滚动更顺滑 */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:
     radial-gradient(1000px 460px at 88% -8%, rgba(255,238,160,.85), transparent 62%),
-    radial-gradient(800px 380px at 4% 0%, rgba(255,255,255,.55), transparent 56%),
-    linear-gradient(180deg,#63c0f5 0%,#9edcfb 36%,#e3f5ff 62%,#c9eebf 100%);
-  background-attachment:fixed;min-height:100vh;overflow-x:hidden;
+    radial-gradient(800px 380px at 4% 0%, rgba(255,255,255,.55), transparent 56%);
 }
 /* ---- 背景动态装饰 ---- */
 .bg-deco{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
@@ -302,6 +305,7 @@ body{
 @keyframes okPop{0%{transform:scale(1)}45%{transform:scale(1.1)}100%{transform:scale(1)}}
 .opt-btn.no{background:#fff0c2;border-color:#f0c84a;color:#9a5b00;animation:noShake .3s ease}
 @keyframes noShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.opt-btn:disabled{cursor:default;opacity:1;color:inherit}
 .q-fb{height:20px;font-size:12px;font-weight:900;text-align:center;line-height:20px;color:#0d9c74;margin-bottom:4px}
 .q-done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:22px 8px 16px;text-align:center}
 .q-done-emoji{font-size:46px;animation:picBob 1.4s ease-in-out infinite}
@@ -399,6 +403,40 @@ body{
   .hero-title{font-size:38px}
   .q-hint em{display:none}
   .player-card .avatars img{height:34px;margin-left:-14px}
+}
+/* 横屏手机 / 矮窗口：压缩纵向空间，舞台限宽居中 */
+@media(orientation:landscape) and (max-height:560px){
+  #app{padding:6px 14px 16px}
+  .home{gap:8px;padding-top:0}
+  .hero-title{font-size:32px;letter-spacing:2px;margin-top:4px}
+  .hero-sub{margin-top:4px;font-size:12.5px}
+  .hero-kicker{padding:3px 12px;font-size:11.5px}
+  .hero-banner{aspect-ratio:21/9;margin-top:6px;border-width:3px}
+  .hero-deco{display:none}
+  .panel{padding:10px 12px 12px;border-radius:18px}
+  .panel-label{font-size:12.5px;margin:0 2px 6px}
+  .mode-card .m-art{height:54px}
+  .mode-card .m-name{padding:5px 0 6px;font-size:13px}
+  .player-card .avatars img{height:28px}
+  .diff-card{padding:5px 6px}
+  .start-btn{margin-top:8px;padding:10px 16px;font-size:17px;animation:none}
+  .start-btn::after{display:none}
+  .home-tip{padding-top:4px;font-size:11.5px}
+  .game-top{margin-bottom:4px}
+  .mode-pill{font-size:14px;padding:4px 14px}
+  .round-btn{width:34px;height:34px}
+  .round-btn img{width:19px;height:19px}
+  .tipbar{margin-bottom:6px;padding:5px 10px;font-size:12px}
+  .stage{max-width:600px;margin:0 auto 8px;border-radius:16px}
+  .dock{gap:8px}
+  .q-pic{width:54px;height:54px;border-radius:14px}
+  .q-hint{margin-top:4px;font-size:12.5px;min-height:20px}
+  .q-hint b{font-size:20px}
+  .opt-btn{min-height:48px}
+  .dock.c1 .opt-btn{min-height:56px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 </style>
 </head>
@@ -617,6 +655,28 @@ const STEP=24;        // 每答对一题基础前进距离（连击有额外加�
 let state={mode:'run',count:4,optCount:2,questions:[],options:[],positions:[],counts:[],stars:[],combo:[],
   finishOrder:[],phase:'idle',token:0,soundOn:true,asked:new Set(),raceStart:0,raceEnd:0};
 const activeRacers=()=>RACERS.slice(0,state.count);
+
+/* ========== 偏好持久化：记住声音开关与上次选择的模式/人数/难度 ========== */
+const PREF_KEY='shizi-ydh-pref-v1';
+function savePrefs(){
+  try{ localStorage.setItem(PREF_KEY,JSON.stringify({soundOn:state.soundOn,mode:state.mode,count:state.count,optCount:state.optCount})); }catch(e){}
+}
+(function loadPrefs(){
+  let p=null;
+  try{ p=JSON.parse(localStorage.getItem(PREF_KEY)||'null'); }catch(e){}
+  if(!p || typeof p!=='object') return;
+  if(typeof p.soundOn==='boolean') state.soundOn=p.soundOn;
+  if(MODES[p.mode]) state.mode=p.mode;
+  if([1,2,3,4].includes(p.count)) state.count=p.count;
+  if([2,3].includes(p.optCount)) state.optCount=p.optCount;
+})();
+function applyPrefsToUI(){
+  document.querySelectorAll('.mode-card').forEach(c=>c.classList.toggle('selected',c.dataset.mode===state.mode));
+  document.querySelectorAll('.player-card').forEach(c=>c.classList.toggle('selected',parseInt(c.dataset.count,10)===state.count));
+  document.querySelectorAll('.diff-card').forEach(c=>c.classList.toggle('selected',parseInt(c.dataset.opts,10)===state.optCount));
+  setHero(state.mode);
+  const im=$('soundImg'); if(im) im.src=state.soundOn?ICON.soundOn:ICON.soundOff;
+}
 
 function shuffle(a){
   for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
@@ -1945,7 +2005,8 @@ function answer(i,j,btn){
     },820);
   }else{
     btn.classList.add('no');
-    setTimeout(()=>btn.classList.remove('no'),400);
+    btn.disabled=true;   // 抖动动画期间禁用，防止连续误触
+    setTimeout(()=>{ btn.classList.remove('no'); btn.disabled=false; },400);
     state.combo[i]=0;
     updateCombos();
     const fb=$('fb'+i);
@@ -2057,6 +2118,7 @@ document.querySelectorAll('.mode-card').forEach(card=>{
     card.classList.add('selected');
     state.mode=card.dataset.mode;
     setHero(state.mode);
+    savePrefs();
     runIdle(()=>preloadFrames(state.mode));  // 切模式时按需补该模式角色帧
     Sfx.tick();
   });
@@ -2066,6 +2128,7 @@ document.querySelectorAll('.player-card').forEach(card=>{
     document.querySelectorAll('.player-card').forEach(c=>c.classList.remove('selected'));
     card.classList.add('selected');
     state.count=parseInt(card.dataset.count,10);
+    savePrefs();
     Sfx.tick();
   });
 });
@@ -2074,6 +2137,7 @@ document.querySelectorAll('.diff-card').forEach(card=>{
     document.querySelectorAll('.diff-card').forEach(c=>c.classList.remove('selected'));
     card.classList.add('selected');
     state.optCount=parseInt(card.dataset.opts,10);
+    savePrefs();
     Sfx.tick();
   });
 });
@@ -2083,6 +2147,7 @@ $('playAgainBtn').addEventListener('click',()=>{ Sfx.tick(); startGame(); });
 $('soundBtn').addEventListener('click',()=>{
   state.soundOn=!state.soundOn;
   const im=$('soundImg'); if(im) im.src=state.soundOn?ICON.soundOn:ICON.soundOff;
+  savePrefs();
   if(!state.soundOn) Music.stop();
   else if(state.phase==='race') Music.start();
 });
@@ -2091,6 +2156,7 @@ function goHome(){
   state.phase='idle';
   $('countdown').classList.remove('show'); $('countdown').innerHTML='';
   $('resultModal').classList.remove('show');
+  $('confetti').innerHTML='';
   $('stage').classList.remove('counting');
   Music.stop();
   RacerAnim.stop();
@@ -2100,6 +2166,19 @@ function goHome(){
   try{ window.scrollTo({top:0,behavior:'smooth'}); }catch(e){ window.scrollTo(0,0); }
 }
 $('homeBtn').addEventListener('click',()=>{ Sfx.tick(); goHome(); });
+
+/* 单人练习时支持键盘 1/2/3 直接作答 */
+document.addEventListener('keydown',e=>{
+  if(state.count!==1 || state.phase!=='race') return;
+  const n=parseInt(e.key,10);
+  if(n>=1 && n<=3){
+    const b=document.querySelectorAll('#card0 .opt-btn')[n-1];
+    if(b && !b.disabled) b.click();
+  }
+});
+
+/* 启动时恢复上次的模式/人数/难度与声音设置 */
+applyPrefsToUI();
 
 let resizeTimer=null;
 window.addEventListener('resize',()=>{
